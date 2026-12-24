@@ -135,6 +135,25 @@ test("⚠개시 시각 미정은 null 이다 — 0시가 아니다(M11)", async 
 });
 
 /**
+ * ⚠⚠**구장 미정도 `null` 이다. 빈 문자열이 아니다**(M11 · 2026-12-24 · 024 마이그레이션).
+ * NPB 는 개막 몇 달 전에 대진만 공표하고 구장 칸을 비워 둔다. 예전에는 `''` 로 들어가 구장 정본 표 대조
+ * (`packages/domain/test/venues-db.test.ts`)가 「모르는 구장」으로 떨어졌고, 3월 일정을 처음 받는 2월 1일 밤부터 배포가 멈출 모양이었다.
+ * ⚠**모르는 구장 이름은 그대로 들어온다** — 비어 있는 것만 미정이다. 이름을 여기서 지우면 대조 시험이 새 구장을 못 잡는다.
+ */
+test("⚠⚠구장 미정은 null 이고 경기는 남는다 · 모르는 구장 이름은 지우지 않는다", async () => {
+  await withLoad(
+    { "03": row("0327", "巨人", "中日", "&nbsp;", "&nbsp;") + row("0327", "DeNA", "ヤクルト", "", "")
+      + row("0327", "阪神", "広島", "京セラD大阪", "") + row("0327", "西武", "ロッテ", "ナゾドーム", "") },
+    (db, out, err, code) => {
+      assert.equal(code, 0, `구장이 미정인 달을 실패로 끝냈다: ${err}`);
+      const rows = db.raw.prepare("SELECT home_code h, venue v FROM upcoming_game ORDER BY home_code").all() as unknown as { h: string; v: string | null }[];
+      assert.deepEqual(rows.map((r) => [r.h, r.v]), [["db", null], ["g", null], ["l", "ナゾドーム"], ["t", "京セラD大阪"]]);
+      assert.match(out, /앞으로의 경기 4건 적재\(구장 미정 2건\)/, "구장 미정 수를 말하지 않는다");
+    },
+  );
+});
+
+/**
  * ⚠**받지 않은 달을 말한다**(§3-7). 「70건」만 보면 그게 시즌 전체인지 한 달치인지 알 수 없다.
  */
 test("⚠받지 않은 달을 보고한다 — 조용히 0건으로 끝내지 않는다", async () => {
@@ -1108,6 +1127,43 @@ test("⚠실패할 때 기존 일정을 지우지 않는다 — 트랜잭션을 
     const after = (db2.raw.prepare("SELECT COUNT(*) n FROM upcoming_game").get() as unknown as { n: number }).n;
     db2.close();
     assert.equal(after, before, "감지에는 성공했는데 기존 일정을 지워 버렸다");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * ⚠**NPB 가 구장을 채우면 다음 적재가 채운다** — 달 단위로 지우고 다시 넣으므로(M5) 미정이 굳지 않는다.
+ * ⚠⚠**구장 칸 자체가 사라진 페이지는 「전부 미정」이 아니라 구조 변경이다**(M7). 미정을 `null` 로 받게 되면서 이 모양이
+ *   구장 정본 표 대조를 통과하게 됐다 — 그래서 적재기가 직접 멈춘다. 이미 채운 구장은 그대로 남는다.
+ */
+test("⚠⚠미정이던 구장은 다음 사본에서 채워진다 · 구장 칸이 사라진 사본은 멈추고 채운 값을 지킨다", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bb-upcoming-venue-"));
+  const games = join(dir, "archive", "npb", "games", "2026");
+  await mkdir(games, { recursive: true });
+  const dbPath = join(dir, "t.sqlite");
+  openDb(dbPath, NOW).close();
+  const load = async (body: string) => {
+    await writeFile(join(games, "schedule_08.html.gz"), gzipSync(`<table>${padMonth("08", body)}</table>`));
+    await writeFile(join(games, "schedule_08.meta.json"), JSON.stringify({ checkedAt: "2026-08-17T00:44:00.000Z" }));
+    const r = spawnSync(process.execPath, [TOOL, join(dir, "archive"), dbPath, "2026"], { encoding: "utf8" });
+    const db = openDb(dbPath, NOW);
+    try {
+      return { code: r.status, err: r.stderr, rows: db.raw.prepare("SELECT venue v, start_time t FROM upcoming_game").all().map((x) => ({ ...x })) };
+    } finally {
+      db.close();
+    }
+  };
+  try {
+    const undecided = await load(row("0818", "DeNA", "巨人", "&nbsp;", ""));
+    assert.deepEqual([undecided.code, undecided.rows], [0, [{ v: null, t: null }]], undecided.err);
+    const filled = [{ v: "横浜", t: "17:45" }];
+    const decided = await load(row("0818", "DeNA", "巨人", "横　浜", "17:45"));
+    assert.deepEqual([decided.code, decided.rows], [0, filled], decided.err);
+    const renamed = await load(row("0818", "DeNA", "巨人", "横　浜", "17:45").replace('class="place"', 'class="stadium"'));
+    assert.equal(renamed.code, 1, "구장 칸이 사라진 페이지를 「구장 미정」으로 받았다");
+    assert.match(renamed.err, /구장 칸이 하나도 없는 달/);
+    assert.deepEqual(renamed.rows, filled, "멈췄는데 채워 둔 구장을 지웠다");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

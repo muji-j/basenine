@@ -18,7 +18,7 @@ function gameRow(
   mmdd: string,
   home: string,
   away: string,
-  o: { score?: [number, number]; link?: string; quote?: '"' | "'"; teamClass?: string } = {},
+  o: { score?: [number, number]; link?: string; quote?: '"' | "'"; teamClass?: string; place?: string; placeClass?: string } = {},
 ): string {
   const q = o.quote ?? '"';
   const cls = o.teamClass ?? "team";
@@ -32,7 +32,7 @@ function gameRow(
       ${o.link === undefined ? scores : `<a href="${o.link}">${scores}</a>`}
       <div class="${cls}2">${away}</div>
     </td>
-    <td><div class="place">甲子園</div><div class="time">18:00</div><div class="weather">&nbsp;</div></td>
+    <td><div class="${o.placeClass ?? "place"}">${o.place ?? "甲子園"}</div><div class="time">18:00</div><div class="weather">&nbsp;</div></td>
   </tr>`;
 }
 
@@ -304,4 +304,22 @@ test("다섯 분류가 날짜 행 수를 빠짐없이 나눈다", () => {
     placeholderRow("1105", "(予備日)"),
   ), 2025);
   assert.equal(c.dateRows, c.games.length + c.nonTeam + c.blank + c.placeholder + c.unreadable);
+});
+
+/**
+ * ⚠⚠**구장 칸이 비어 있으면 `null` 이다 — 빈 문자열이 아니다**(M11 · 2026-12-24).
+ * NPB 는 개막 몇 달 전에 대진만 공표한다(2027년 4월 상세 일정은 146칸 중 142칸이 빈 칸). 빈 문자열로 돌려주면
+ * 구장 정본 표 대조(`venues-db.test.ts`)가 「모르는 구장」으로 읽어 배포가 멈춘다.
+ * ⚠**「비어 있다」와 「칸이 없다」를 가른다**(M7) — 칸의 클래스가 바뀐 페이지도 구장은 `null` 이 되므로 `placeCells` 로 센다.
+ */
+test("⚠⚠구장 칸이 비어 있으면 null 이고 칸은 센다 — 칸 자체가 없으면 세지 않는다", () => {
+  for (const place of ["", "&nbsp;", "　　", " \n "]) {
+    const r = classifyScheduleRows(page(gameRow("0326", "巨人", "中日", { place }), gameRow("0326", "阪神", "広島", { place: "京セラD大阪" })), 2027);
+    assert.equal(r.unreadable, 0, "구장이 미정인 행을 못 읽음으로 셌다 — 개막 전 일정에서 적재기가 멈춘다");
+    assert.deepEqual(r.games.map((g) => g.venue), [null, "京セラD大阪"], `빈 구장 칸 ${JSON.stringify(place)}`);
+    assert.equal(r.placeCells, 2, "빈 칸을 「칸이 없다」로 셌다");
+  }
+  const renamed = classifyScheduleRows(page(gameRow("0326", "巨人", "中日", { placeClass: "stadium" })), 2027);
+  assert.equal(renamed.games.length, 1);
+  assert.equal(renamed.placeCells, 0, "구장 칸이 없는데 있다고 셌다 — 마크업 변경이 「전부 미정」으로 보인다");
 });

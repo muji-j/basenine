@@ -147,14 +147,14 @@ export class Fixture {
       .run(fetchedDate, gameDate, fetchedAt);
   }
 
-  /** 앞으로의 경기(월간 일정). `seq` 는 그 날 표의 행 순서다 */
-  upcoming(date: string, home: string, away: string, o: { seq?: number; venue?: string; startTime?: string | null } = {}): void {
+  /** 앞으로의 경기(월간 일정). `seq` 는 그 날 표의 행 순서다. 구장·시각의 `null` 은 「미정」이다 */
+  upcoming(date: string, home: string, away: string, o: { seq?: number; venue?: string | null; startTime?: string | null } = {}): void {
     this.db.raw
       .prepare(
         `INSERT INTO upcoming_game (season, game_date, home_code, away_code, seq, venue, start_time, source, fetched_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'https://npb.jp/games/', ?)`,
       )
-      .run(Number(date.slice(0, 4)), date, home, away, o.seq ?? 0, o.venue ?? "横浜", o.startTime === undefined ? "18:30" : o.startTime, NOW);
+      .run(Number(date.slice(0, 4)), date, home, away, o.seq ?? 0, o.venue === undefined ? "横浜" : o.venue, o.startTime === undefined ? "18:30" : o.startTime, NOW);
   }
 
   load(season: number, builtOn: string): SiteData {
