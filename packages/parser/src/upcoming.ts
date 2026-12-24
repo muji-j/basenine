@@ -22,8 +22,8 @@ export interface UpcomingGame {
   date: string;
   homeCode: string;
   awayCode: string;
-  /** `横浜` 등. 미정이면 빈 문자열 */
-  venue: string;
+  /** `横浜` 등. 미정이면 `null`(M11 — 빈 문자열은 구장 이름이 아니다 · 개막 몇 달 전에는 대부분 미정이다) */
+  venue: string | null;
   /** `18:00`. 미정이면 `null`(M11 — 「0시」가 아니다) */
   startTime: string | null;
   /**
@@ -62,6 +62,8 @@ export interface UpcomingResult {
   pendingMatchupLabels: string[];
   /** 내용이 있는(공백이 아닌) 날짜 행의 `MMDD` — 적재기의 잘림 기준선(`classifyScheduleRows` 의 `contentKeys`) */
   contentDateKeys: string[];
+  /** 구장 칸이 있는 팀 칸 행 수 — 적재기가 「구장 미정」과 「구장 칸이 바뀌었다」를 가른다(`classifyScheduleRows` 의 `placeCells`) */
+  placeCells: number;
 }
 
 /**
@@ -114,6 +116,11 @@ export interface ScheduleRows {
    *   ⚠순서는 페이지에 나온 순서다 — 적재기가 날짜 순서로 다시 고른다(5라운드 V1).
    */
   contentKeys: string[];
+  /**
+   * 팀 칸 행 중 **구장 칸(`div.place`)이 있는** 행 수 — 칸이 비어 있어도 센다.
+   * ⚠미정을 `null` 로 돌려주면 칸의 클래스가 바뀐 페이지도 「전부 미정」으로 보인다(M7). 경기가 있는데 이 수가 0 이면 적재기가 멈춘다.
+   */
+  placeCells: number;
 }
 
 /**
@@ -179,7 +186,7 @@ const PENDING_MATCHUP_MONTHS: ReadonlySet<string> = new Set(["10", "11"]);
  */
 export function classifyScheduleRows(html: string, season: number): ScheduleRows {
   const out: ScheduleRows = {
-    dateRows: 0, dateKeys: [], blank: 0, placeholder: 0, games: [], nonTeam: 0, nonTeamGames: [], unreadable: 0, pendingMatchups: [], contentKeys: [],
+    dateRows: 0, dateKeys: [], blank: 0, placeholder: 0, games: [], nonTeam: 0, nonTeamGames: [], unreadable: 0, pendingMatchups: [], contentKeys: [], placeCells: 0,
   };
   const seenKeys = new Set<string>();
   const seenContent = new Set<string>();
@@ -225,7 +232,10 @@ export function classifyScheduleRows(html: string, season: number): ScheduleRows
     const played = link !== null;
     const scored = /<div class="score[12]">\s*\d+\s*<\/div>/.test(row);
     const date = `${season}-${mmdd.slice(0, 2)}-${mmdd.slice(2)}`;
-    const venue = normalizeVenue(/<div class="place">([^<]*)<\/div>/.exec(row)?.[1] ?? "");
+    const place = /<div class="place">([^<]*)<\/div>/.exec(row)?.[1];
+    if (place !== undefined) out.placeCells += 1;
+    // ⚠빈 칸은 「아직 공표되지 않았다」다 — 빈 문자열로 두면 정본 표에 없는 구장으로 읽힌다(M11 · 024 마이그레이션)
+    const venue = normalizeVenue(place ?? "") || null;
     const t = /<div class="time">\s*(\d{1,2}:\d{2})\s*<\/div>/.exec(row)?.[1] ?? null;
     if (!isTeamShortName(home) || !isTeamShortName(away)) {
       if (NON_TEAM_LABELS.has(home) && NON_TEAM_LABELS.has(away)) {
@@ -288,5 +298,6 @@ export function parseUpcoming(html: string, season: number): UpcomingResult {
     dateKeys: r.dateKeys,
     pendingMatchupLabels: r.pendingMatchups,
     contentDateKeys: r.contentKeys,
+    placeCells: r.placeCells,
   };
 }

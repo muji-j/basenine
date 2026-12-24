@@ -191,7 +191,7 @@ for (
 const playedSeen = new Map<string, number>();
 const orphans: string[] = [];
 
-let months = 0, kept = 0, playedRows = 0, nonTeam = 0, nonTeamPlayed = 0;
+let months = 0, kept = 0, playedRows = 0, nonTeam = 0, nonTeamPlayed = 0, venueUnknown = 0;
 /** 10·11월 예외로 예정 표기에 넣은 팀 칸 행의 표기 — 요약에 찍어 사람이 진짜 미정 표기인지 가른다(수정분 재검토 1차 R1) */
 const pendingLabels: string[] = [];
 /** 파일의 달과 다른 날짜의 경기 행 — 적재하지 않고 요약에 찍는다(6라운드 재검토 2차 F3) */
@@ -203,6 +203,7 @@ const foreignRows: string[] = [];
  * |---|---|
  * | 날짜 행 0 | 구조 변경 — 되돌린다 |
  * | 못 읽은 행 1 이상 | 구조 변경 — **되돌린다** |
+ * | 경기는 있는데 구장 칸이 한 행에도 없음 | 구조 변경 — **되돌린다**(칸이 비어 있는 것은 「미정」이고 정상이다 · 024) |
  * | 날짜 행은 있고 경기·구단 아님·예정 표기·못 읽음이 전부 0 | **경기가 없는 달** — 정상 |
  *
  * ⚠**옛 가드는 「경기 행 0」을 전부 구조 변경으로 봤다.** 그 근거(「월간 일정 페이지에는 반드시 경기 행이 있다」)가
@@ -213,6 +214,7 @@ const foreignRows: string[] = [];
  */
 const noDateRowMonths: string[] = [];
 const unreadableMonths: string[] = [];
+const noPlaceMonths: string[] = [];
 const incompleteMonths: string[] = [];
 const noGameMonths: string[] = [];
 
@@ -289,6 +291,7 @@ db.transaction(() => {
     let baseline: string | null = null;
     if (r.dateRows === 0) noDateRowMonths.push(f);
     else if (r.unreadableRows > 0) unreadableMonths.push(`${f}(${r.unreadableRows}행)`);
+    else if (r.games.length > 0 && r.placeCells === 0) noPlaceMonths.push(`${f}(경기 ${r.games.length}행)`);
     else {
       // ⚠기준선 조회는 아래 upsert 보다 **먼저** 돈다 — 같은 실행에서 덮어쓴 값을 읽지 않는다
       const missing = missingDays(mm, r.dateKeys, r.contentDateKeys, fetchedAt);
@@ -339,6 +342,7 @@ db.transaction(() => {
       seqOf.set(key, seq + 1);
       ins.run(season, g.date, g.homeCode, g.awayCode, seq, g.venue, g.startTime, sourceOf(f), fetchedAt);
       kept += 1;
+      if (g.venue === null) venueUnknown += 1;
     }
     /**
      * ⚠⚠**치러진 올스타 행도 치러짐 표시에 남긴다**(2026-10-24 · PR-2b 검토 P2-2 · 실DB 복사본으로 재현됨).
@@ -371,6 +375,13 @@ db.transaction(() => {
         `  **기존 일정을 지우지 않고 멈춘다**(M7).`,
     );
   }
+  if (noPlaceMonths.length > 0) {
+    throw new ScheduleShapeError(
+      `일정 표에 경기는 있는데 구장 칸이 하나도 없는 달이 있다: ${noPlaceMonths.join("·")}\n` +
+        `  구장 미정이면 칸이 비어 있을 뿐 칸은 있다 — 마크업이 바뀌었을 가능성이 높다.\n` +
+        `  **기존 일정을 지우지 않고 멈춘다**(M7).`,
+    );
+  }
   if (incompleteMonths.length > 0) {
     throw new ScheduleShapeError(
       `일정 표에서 ${incompleteMonths.join(" · ")}\n` +
@@ -389,7 +400,7 @@ db.transaction(() => {
 }
 
 console.log(
-  `일정 ${months}개월분 · 앞으로의 경기 ${kept}건 적재 · 치러진 행 ${playedRows}건 제외` +
+  `일정 ${months}개월분 · 앞으로의 경기 ${kept}건 적재(구장 미정 ${venueUnknown}건) · 치러진 행 ${playedRows}건 제외` +
     ` · 구단 아닌 행 ${nonTeam}건(치러짐 표시로 ${nonTeamPlayed}건 남김) · 경기가 없는 달 ${noGameMonths.length}개` +
     (noGameMonths.length === 0 ? "" : `(${noGameMonths.join("·")})`) +
     /**

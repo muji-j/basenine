@@ -34,7 +34,8 @@ export interface CalendarGame {
   runsAgainst: number | null;
   /** 앞으로의 경기만. 미정이면 `null` */
   startTime: string | null;
-  venue: string;
+  /** 앞으로의 경기만. 미정이면 `null` */
+  venue: string | null;
   /**
    * **아직 치러지지 않은 경기인가.**
    *

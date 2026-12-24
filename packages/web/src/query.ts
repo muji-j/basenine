@@ -2148,7 +2148,7 @@ function matchupPage(
         ORDER BY game_date, start_time`,
     )
     .all(o.season, o.builtOn, nextDay(o.builtOn)) as unknown as {
-      date: string; home: string; away: string; venue: string; startTime: string | null;
+      date: string; home: string; away: string; venue: string | null; startTime: string | null;
     }[];
 
   /**
@@ -4434,7 +4434,8 @@ interface UpcomingSlot {
   date: string;
   home: string;
   away: string;
-  venue: string;
+  /** 미정이면 `null`(M11 · 024 마이그레이션) */
+  venue: string | null;
   startTime: string | null;
   asOf: string | null;
   /** 이 구단에서 본 상대 */
@@ -4642,8 +4643,7 @@ function teamPages(
         opponentCode: s.opponentCode,
         opponentName: shortNameOf(s.opponentCode),
         home: s.home === code,
-        // ⚠**빈 문자열은 「없음」이지 구장 이름이 아니다**(M11)
-        venue: s.venue === "" ? null : s.venue,
+        venue: s.venue,
         startTime: s.startTime,
         competition: competitionOfNext,
       });
