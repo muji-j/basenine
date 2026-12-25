@@ -72,7 +72,7 @@ export interface TodayGame {
   label: string | null;
   /**
    * 日本シリーズ의 **그 경기까지**(그날 포함) 성적(설계 D4). 다른 대회 · 셀 경기가 아직 없으면 null.
-   * ⚠**CS 는 내지 않는다**(결정됨 · 설계 §10) — 파이널의 1승 어드밴티지가 데이터에 없어 경기를 세면 공식과 다른 수가 된다.
+   * ⚠**CS 는 내지 않는다**(결정됨 · 설계 §10) — 파이널의 어드밴티지(1승 · 2026 부터는 조건에 따라 2승)가 데이터에 없어 경기를 세면 공식과 다른 수가 된다.
    */
   series: NipponSeriesView | null;
   /** `played`가 아니면 결과가 없다 */
@@ -505,7 +505,10 @@ function gamesSummary(games: readonly TodayGame[]): string {
 
 /**
  * 결과 구획의 포스트시즌 각주 — **試合 화면·날짜 화면이 같이 쓴다**(M1).
- * ⚠**CS 카드가 있는 날에만** 시리즈 성적을 안 내는 사유를 적는다(설계 D4 · M3 의 정신) — 경기 밖의 1승 어드밴티지가 데이터에 없다.
+ * ⚠**CS 카드가 있는 날에만** 시리즈 성적을 안 내는 사유를 적는다(설계 D4 · M3 의 정신) — 경기 밖의 어드밴티지가 데이터에 없다.
+ * ⚠**이 각주는 전 시즌의 날짜 화면에 똑같이 나간다** — 그래서 어느 해에 읽어도 참인 문장이어야 한다.
+ *   2025 까지는 늘 1승이었고, 2026 부터는 1위와 10경기 차 이상이거나 올라온 팀의 승률이 5할 미만이면
+ *   2승(7경기제 · 5승 선취)이다(npb.jp 2026 CS 개최 요강 · 첫 실물은 2026 パ).
  * ⚠**他大会 링크는 그 화면이 있을 때만**(`hasPostseason`) — 없는 화면을 가리키면 404 다.
  */
 function postseasonNotes(games: readonly TodayGame[], base: string, hasPostseason: boolean): RawHtml {
@@ -513,7 +516,7 @@ function postseasonNotes(games: readonly TodayGame[], base: string, hasPostseaso
   const post = games.some((g) => g.competition !== "regular");
   return html`${cs
     ? note(
-      "クライマックスシリーズの勝敗数は出していません — ファイナルステージには試合の外のアドバンテージ（1勝）があり、" +
+      "クライマックスシリーズの勝敗数は出していません — ファイナルステージには試合の外のアドバンテージ（1勝、2026年からは条件により2勝）があり、" +
         "試合を数えた数が公式と一致しないためです。",
     )
     : raw("")}${post && hasPostseason
