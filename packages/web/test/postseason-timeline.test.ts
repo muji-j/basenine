@@ -470,10 +470,22 @@ test("⚠T8 CS 카드에 시리즈 성적이 없고 각주가 사유를 말한�
     const cards = [...results.matchAll(/<article class="gcard[\s\S]*?<\/article>/g)].map((m) => text(m[0]));
     assert.ok(cards.length > 0, "CS 카드가 없다 — 이 시험이 공회전한다");
     for (const c of cards) {
-      assert.ok(!/対戦成績|[0-9]勝[0-9]敗/.test(c), `CS 카드에 시리즈 성적을 냈다(어드밴티지 1승이 데이터에 없다): ${c}`);
+      assert.ok(!/対戦成績|[0-9]勝[0-9]敗/.test(c), `CS 카드에 시리즈 성적을 냈다(어드밴티지가 데이터에 없다): ${c}`);
     }
     assert.match(text(results), /クライマックスシリーズの勝敗数は出していません/);
-    assert.match(text(results), /アドバンテージ（1勝）/);
+    // ⚠2026 부터 조건에 따라 2승이다 — 「（1勝）」으로 못 박으면 2026 パ ファイナル(2승 · 7경기제)에서 거짓이 된다
+    assert.match(text(results), /アドバンテージ（1勝、2026年からは条件により2勝）/);
+  } finally {
+    fx.close();
+  }
+});
+
+test("⚠他大会의 CS 설명이 한 스테이지의 상한을 6경기로 못 박지 않는다 — 2026 부터 조건에 따라 7경기제다", () => {
+  const fx = stateAt("2026-10-24");
+  try {
+    const out = text(page(site(fx, "2026-10-24"), "postseason.html"));
+    assert.match(out, /1ステージあたり多くても7試合しかなく/);
+    assert.ok(!/最大3〜6試合/.test(out), "옛 상한(6경기)이 남아 있다");
   } finally {
     fx.close();
   }

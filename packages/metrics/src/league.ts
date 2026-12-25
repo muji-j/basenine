@@ -10,7 +10,8 @@ import type { WobaWeights } from "./woba.ts";
  * ⚠**wOBA 계수도 여기 들어온다**(2026-08-20). 예전에는 그것만 예외로 모듈 상수 1세트였다 —
  * 남의 공개값 한 벌을 9시즌에 돌려쓰고 있었다는 뜻이다.
  *
- * ⚠센트럴과 퍼시픽을 섞어 집계하지 마라. DH 유무만으로도 득점 환경이 다르다.
+ * ⚠센트럴과 퍼시픽을 섞어 집계하지 마라. 2026 시즌까지는 DH 유무만으로도 득점 환경이 달랐다.
+ * 센트럴도 2027 부터 DH 를 쓰지만 **그래도 섞지 않는다**(사유는 docs/metrics/ §4).
  */
 export interface LeagueConstants {
   season: number;
